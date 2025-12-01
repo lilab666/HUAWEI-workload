@@ -153,35 +153,6 @@ def evaluate_regression_head(model, reg_head, dataset, device, desc="[Eval/Head]
     print(f"{desc} Power MAE={power_mae:.3f}, RMSE={power_rmse:.3f}")
     print(f"{desc} FPS   MAE={fps_mae:.3f}, RMSE={fps_rmse:.3f}")
 
-def brute_force_self_accuracy(model, train_dataset, H_proto, device):
-    """
-    不用你原本的函数，自己暴力算：
-    对每个 i：
-        - 重新跑一次 h_i
-        - 在 H_proto 中计算每个 j 的距离 d[i,j]
-        - 看 argmin 是否等于 i
-    """
-    model.eval()
-    correct = 0
-    total = len(train_dataset)
-
-    H_tensor = H_proto.to(device)  # [N, h_dim]
-
-    with torch.no_grad():
-        for i in range(total):
-            x_seq, _ = train_dataset[i]
-            x_seq = x_seq.unsqueeze(1).to(device)       # [T, 1, x_dim]
-            h_i = model(x_seq)[0]                       # [h_dim]
-
-            # 计算所有 j 的距离
-            dists = torch.sum((H_tensor - h_i.unsqueeze(0))**2, dim=1)  # [N]
-            j_star = torch.argmin(dists).item()
-
-            if j_star == i:
-                correct += 1
-
-    acc = correct / total
-    print(f"[BruteForce] self-retrieval accuracy = {acc*100:.2f}% ({correct}/{total})")
 
 def main():
     # === 超参数设定 ===
@@ -225,7 +196,7 @@ def main():
         device=device,
         logger=logger,
         reg_head=reg_head,
-        lambda_sup=0.5,
+        lambda_sup=1.0,
     )
 
     # === 构建训练集原型库（仍然基于 h_T + 真实标签） ===
@@ -238,9 +209,7 @@ def main():
     evaluate_knn(model.to(device), test_dataset, H_proto, Y_proto, device, desc="[Eval/Test-KNN]")
 
     # === 在训练集上检查 1-NN 能不能“认出自己” ===
-    # evaluate_train_retrieval_accuracy(model.to(device), train_dataset, H_proto, Y_proto, device)
-    # brute_force_self_accuracy(model.to(device), train_dataset, H_proto, device)
-
+    evaluate_train_retrieval_accuracy(model.to(device), train_dataset, H_proto, Y_proto, device)
 
     # === 在测试集上评估监督回归头的性能 ===
     evaluate_regression_head(model.to(device), reg_head.to(device), test_dataset, device)
