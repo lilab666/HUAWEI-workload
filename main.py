@@ -18,10 +18,10 @@ def build_prototype_library(model, dataloader, device):
     Y_list = []
     with torch.no_grad():
         for x_seq, y in dataloader:
-            x_seq = x_seq.to(device)      # [B, T, x_dim]
-            y = y.to(device)              # [B, 2]
+            x_seq = x_seq.to(device)  # [B, T, x_dim]
+            y = y.to(device)  # [B, 2]
             seq = x_seq.permute(1, 0, 2)  # [T, B, x_dim]
-            h = model(seq)                # [B, h_dim]  (eval 模式下返回 h)
+            h = model(seq)  # [B, h_dim]  (eval 模式下返回 h)
             H_list.append(h.cpu())
             Y_list.append(y.cpu())
     H = torch.cat(H_list, dim=0)
@@ -56,15 +56,15 @@ def evaluate_knn(model, dataset, H_proto, Y_proto, device, desc="[Eval]"):
 
     with torch.no_grad():
         for x_seq, y_true in loader:
-            x_seq = x_seq.to(device)      # [B, T, x_dim]
-            y_true = y_true.to(device)    # [B, 2]
+            x_seq = x_seq.to(device)  # [B, T, x_dim]
+            y_true = y_true.to(device)  # [B, 2]
 
             seq = x_seq.permute(1, 0, 2)  # [T, B, x_dim]
-            h_batch = model(seq)          # [B, h_dim]
+            h_batch = model(seq)  # [B, h_dim]
 
             for i in range(h_batch.size(0)):
-                h_query = h_batch[i]      # [h_dim]
-                y_gt = y_true[i]          # [2]
+                h_query = h_batch[i]  # [h_dim]
+                y_gt = y_true[i]  # [2]
 
                 y_pred = knn_predict_single(
                     h_query.cpu(), H_proto, Y_proto, return_index=False
@@ -100,9 +100,9 @@ def evaluate_train_retrieval_accuracy(model, train_dataset, H_proto, Y_proto, de
 
     with torch.no_grad():
         for i, (x_seq, _) in enumerate(loader):
-            x_seq = x_seq.to(device)      # [1, T, x_dim]
+            x_seq = x_seq.to(device)  # [1, T, x_dim]
             seq = x_seq.permute(1, 0, 2)  # [T, 1, x_dim]
-            h = model(seq)[0]             # [h_dim]
+            h = model(seq)[0]  # [h_dim]
 
             _, idx_pred = knn_predict_single(
                 h.cpu(), H_proto, Y_proto, return_index=True
@@ -113,7 +113,7 @@ def evaluate_train_retrieval_accuracy(model, train_dataset, H_proto, Y_proto, de
             total += 1
 
     acc = correct / total if total > 0 else 0.0
-    print(f"[Train] 1-NN self-retrieval accuracy = {acc*100:.2f}% "
+    print(f"[Train] 1-NN self-retrieval accuracy = {acc * 100:.2f}% "
           f"({correct}/{total})")
 
 
@@ -136,10 +136,10 @@ def evaluate_regression_head(model, reg_head, dataset, device, desc="[Eval/Head]
             y_true = y_true.to(device)
 
             seq = x_seq.permute(1, 0, 2)
-            h_batch = model(seq)            # [B, h_dim]
+            h_batch = model(seq)  # [B, h_dim]
             y_pred_batch = reg_head(h_batch)  # [B, 2]
 
-            diff = y_pred_batch - y_true     # [B, 2]
+            diff = y_pred_batch - y_true  # [B, 2]
             power_errors.extend(torch.abs(diff[:, 0]).tolist())
             fps_errors.extend(torch.abs(diff[:, 1]).tolist())
             power_sq_errors.extend((diff[:, 0] ** 2).tolist())
@@ -156,10 +156,10 @@ def evaluate_regression_head(model, reg_head, dataset, device, desc="[Eval/Head]
 
 def main():
     # === 超参数设定 ===
-    x_dim = 8      # 负载特征维度
-    z_dim = 2048     # 隐变量维度
-    h_dim = 1024     # belief state / 负载向量维度（适当小一点，避免 collapse）
-    seq_len = 10   # 每个样本的时间长度（可以理解为过去 10 个采样）
+    x_dim = 8  # 负载特征维度
+    z_dim = 2048  # 隐变量维度
+    h_dim = 1024  # belief state / 负载向量维度（适当小一点，避免 collapse）
+    seq_len = 10  # 每个样本的时间长度（可以理解为过去 10 个采样）
     num_samples = 2000  # 总样本数
 
     # 训练/测试划分
@@ -187,16 +187,21 @@ def main():
     print("Using device:", device)
 
     logger = None  # 想用 TensorBoard 的话可以改成 SummaryWriter(...)
+    mode_schedule = (["unsup"] * 1 + ["sup"] * 2) * 10 + ["sup"] * 10
+    num_epochs = len(mode_schedule)
+
     model = train_context(
         model,
         train_dataset,
-        num_epochs=20,
+        num_epochs=num_epochs,
         batch_size=64,
         lr=1e-3,
         device=device,
         logger=logger,
         reg_head=reg_head,
         lambda_sup=1.0,
+        mode_schedule=mode_schedule,
+        var_reg_weight=1e-3,
     )
 
     # === 构建训练集原型库（仍然基于 h_T + 真实标签） ===
@@ -219,7 +224,7 @@ def main():
     x_example, y_example = full_dataset[0]
     with torch.no_grad():
         x_example = x_example.unsqueeze(1).to(device)  # [T, 1, x_dim]
-        h_example = model(x_example)                  # [1, h_dim]
+        h_example = model(x_example)  # [1, h_dim]
     print("Example encoded meta-state h shape:", h_example.shape)
     print("Example label (power, fps):", y_example)
 
