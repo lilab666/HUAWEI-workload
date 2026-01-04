@@ -1,0 +1,29 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyCharm / VSCode
+.idea/
+.vscode/
+
+# Checkpoints / logs / outputs
+checkpoints/
+*.log
+
+# Data
+data/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+/data
+/checkpoints
+/result
