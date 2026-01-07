@@ -45,6 +45,7 @@ python -m workload.scripts.test --data-dir data --ckpt-dir checkpoints
 - `workload/scripts/`
   - `train.py`：端到端训练脚本（含评测、结果 JSON 落盘）。
   - `test.py`：纯评测脚本，加载已有 ckpt/matcher 后跑全量数据。
+  - `single.py`：单样本推理脚本，可自动生成数据、加载 ckpt/kmeans 后对一组窗口输出预测场景/功耗/帧率及相对误差。
   - `__init__.py` 占位。
 
 ## 数据与评估
