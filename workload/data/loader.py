@@ -11,13 +11,22 @@ from workload.common.config import FeatureRange
 
 
 class FeatureScaler:
-    """Min-max scaler using predefined global ranges."""
+    """Min-max scaler;可使用数据集动态范围或预设范围。"""
 
-    def __init__(self, ranges: Dict[str, FeatureRange] = GLOBAL_FEATURE_RANGES):
-        lows = [ranges[name].low for name in FEATURE_NAMES]
-        highs = [ranges[name].high for name in FEATURE_NAMES]
-        self.low = torch.tensor(lows, dtype=torch.float32)
-        self.range = torch.tensor([h - l for h, l in zip(highs, lows)], dtype=torch.float32)
+    def __init__(
+        self,
+        low: torch.Tensor = None,
+        high: torch.Tensor = None,
+        ranges: Dict[str, FeatureRange] = GLOBAL_FEATURE_RANGES,
+    ):
+        if low is None or high is None:
+            lows = [ranges[name].low for name in FEATURE_NAMES]
+            highs = [ranges[name].high for name in FEATURE_NAMES]
+            self.low = torch.tensor(lows, dtype=torch.float32)
+            self.range = torch.tensor([h - l for h, l in zip(highs, lows)], dtype=torch.float32)
+        else:
+            self.low = low.clone().float()
+            self.range = (high.float() - low.float()).clamp(min=1e-6)
 
     def normalize(self, values: torch.Tensor) -> torch.Tensor:
         scaled = (values - self.low) / self.range
@@ -97,6 +106,21 @@ def split_sequences(
 
 def build_scene_index() -> Dict[str, int]:
     return {scene: idx for idx, scene in enumerate(SCENE_NAMES)}
+
+
+def compute_feature_bounds(sequences: List[SequenceExample]) -> Tuple[torch.Tensor, torch.Tensor]:
+    """根据真实数据动态计算各特征的 min/max（跨场景统一）。"""
+    if len(sequences) == 0:
+        lows = torch.tensor([GLOBAL_FEATURE_RANGES[n].low for n in FEATURE_NAMES], dtype=torch.float32)
+        highs = torch.tensor([GLOBAL_FEATURE_RANGES[n].high for n in FEATURE_NAMES], dtype=torch.float32)
+        return lows, highs
+    all_feats = torch.cat([seq.features for seq in sequences], dim=0)  # [total_T, 7]
+    low = all_feats.min(dim=0).values
+    high = all_feats.max(dim=0).values
+    # 防止极端情况 high==low
+    adjust = (high - low).clamp(min=1e-6)
+    high = low + adjust
+    return low, high
 
 
 def slice_windows(

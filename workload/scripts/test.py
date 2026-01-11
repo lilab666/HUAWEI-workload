@@ -14,7 +14,7 @@ from workload.common.config import (
     SCENE_NAMES,
 )
 from workload.data.generator import generate_dataset
-from workload.data.loader import FeatureScaler, WorkloadDataset, load_sequences, slice_windows
+from workload.data.loader import FeatureScaler, WorkloadDataset, compute_feature_bounds, load_sequences, slice_windows
 from workload.encoders import LSTMEncoder, VRNNEncoder
 from workload.formulas import get_scene_formula
 from workload.matchers import BruteForceMatcher, CentroidMatcher, KMeansMatcher
@@ -97,8 +97,8 @@ def evaluate(
     encoder.eval()
     correct = 0
     total = 0
-    power_se = 0.0
-    fps_se = 0.0
+    power_re = 0.0
+    fps_re = 0.0
 
     with torch.no_grad():
         for windows, labels, raw_features, targets in loader:
@@ -113,14 +113,16 @@ def evaluate(
                 predicted_outputs.append(formula(raw_features[idx]).cpu())
             predicted_outputs = torch.stack(predicted_outputs, dim=0)
             diff = predicted_outputs - targets
-            power_se += torch.sum(diff[:, 0] ** 2).item()
-            fps_se += torch.sum(diff[:, 1] ** 2).item()
+            denom = targets.abs().clamp(min=1e-6)
+            rel_err = diff.abs() / denom
+            power_re += torch.sum(rel_err[:, 0]).item()
+            fps_re += torch.sum(rel_err[:, 1]).item()
 
     total = max(1, total)
     return {
         "acc": correct / total,
-        "power_mse": power_se / total,
-        "fps_mse": fps_se / total,
+        "power_mre": power_re / total,
+        "fps_mre": fps_re / total,
     }
 
 
@@ -182,7 +184,8 @@ def main():
     if not sequences:
         raise RuntimeError(f"No CSV files found under {data_root}.")
 
-    scaler = FeatureScaler()
+    low, high = compute_feature_bounds(sequences)
+    scaler = FeatureScaler(low=low, high=high)
     samples = slice_windows(sequences, args.window_size, scaler)
     dataset = WorkloadDataset(samples)
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False)
@@ -194,7 +197,7 @@ def main():
     metrics = evaluate(matcher, encoder, loader, device)
     print(
         f"[Eval] acc={metrics['acc']*100:.2f}%, "
-        f"power_mse={metrics['power_mse']:.4f}, fps_mse={metrics['fps_mse']:.4f}"
+        f"power_mre={metrics['power_mre']:.4f}, fps_mre={metrics['fps_mre']:.4f}"
     )
 
 

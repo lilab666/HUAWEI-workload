@@ -23,6 +23,7 @@ from workload.data.generator import generate_dataset
 from workload.data.loader import (
     FeatureScaler,
     WorkloadDataset,
+    compute_feature_bounds,
     load_sequences,
     slice_windows,
 )
@@ -103,7 +104,7 @@ def evaluate_matchers(
 ) -> Dict[str, Dict[str, float]]:
     encoder.eval()
     metrics: Dict[str, Dict[str, float]] = {
-        name: {"correct": 0, "total": 0, "power_se": 0.0, "fps_se": 0.0}
+        name: {"correct": 0, "total": 0, "power_re": 0.0, "fps_re": 0.0}
         for name in matchers
     }
 
@@ -121,16 +122,18 @@ def evaluate_matchers(
                     predicted_outputs.append(formula(raw_features[idx]).cpu())
                 predicted_outputs = torch.stack(predicted_outputs, dim=0)
                 diff = predicted_outputs - targets
-                metrics[name]["power_se"] += torch.sum(diff[:, 0] ** 2).item()
-                metrics[name]["fps_se"] += torch.sum(diff[:, 1] ** 2).item()
+                denom = targets.abs().clamp(min=1e-6)
+                rel_err = diff.abs() / denom
+                metrics[name]["power_re"] += torch.sum(rel_err[:, 0]).item()
+                metrics[name]["fps_re"] += torch.sum(rel_err[:, 1]).item()
 
     results: Dict[str, Dict[str, float]] = {}
     for name, m in metrics.items():
         total = max(1, m["total"])
         results[name] = {
             "acc": m["correct"] / total,
-            "power_mse": m["power_se"] / total,
-            "fps_mse": m["fps_se"] / total,
+            "power_mre": m["power_re"] / total,
+            "fps_mre": m["fps_re"] / total,
         }
     return results
 
@@ -140,7 +143,7 @@ def print_metrics(tag: str, metrics: Dict[str, Dict[str, float]]) -> None:
     for name, m in metrics.items():
         print(
             f"  {name:12s} | acc={m['acc']*100:5.2f}% "
-            f"| power_mse={m['power_mse']:.4f} | fps_mse={m['fps_mse']:.4f}"
+            f"| power_mre={m['power_mre']:.4f} | fps_mre={m['fps_mre']:.4f}"
         )
 
 
@@ -164,7 +167,8 @@ def main():
 
     # 按需求：训练集和测试集都使用完整数据集
     train_seq, test_seq = sequences, sequences
-    scaler = FeatureScaler()
+    low, high = compute_feature_bounds(sequences)
+    scaler = FeatureScaler(low=low, high=high)
     train_samples = slice_windows(train_seq, args.window_size, scaler)
     test_samples = slice_windows(test_seq, args.window_size, scaler)
 

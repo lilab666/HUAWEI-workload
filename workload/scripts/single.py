@@ -13,7 +13,7 @@ from workload.common.config import (
     SCENE_NAMES,
 )
 from workload.data.generator import generate_dataset
-from workload.data.loader import FeatureScaler
+from workload.data.loader import FeatureScaler, compute_feature_bounds
 from workload.encoders import LSTMEncoder, VRNNEncoder
 from workload.formulas import get_scene_formula
 from workload.matchers.kmeans import KMeansMatcher
@@ -117,7 +117,16 @@ def main():
     print(f"[Info] Using sample: {sample_path}")
 
     features, target, true_scene = read_sample(sample_path)
-    scaler = FeatureScaler()
+    # 动态根据所有序列计算统一 min/max
+    sequences = []
+    for csv_file in data_root.rglob("*.csv"):
+        feats, _, scene = read_sample(csv_file)
+        seq_tensor = torch.tensor(feats, dtype=torch.float32)
+        sequences.append(
+            type("SeqObj", (), {"features": seq_tensor, "scene": scene, "outputs": None, "source": csv_file})
+        )
+    low, high = compute_feature_bounds(sequences)
+    scaler = FeatureScaler(low=low, high=high)
     window = build_window(features, args.window_size, scaler).to(device)
 
     encoder, _ = load_model(args.encoder_type, ckpt_dir, device, args.z_dim, args.h_dim)
