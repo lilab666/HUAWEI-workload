@@ -103,3 +103,18 @@ SUPCON_LAMBDA: float = 0.5  # weight for supcon when hybrid with CE
 # Optional DeepCluster-style alternating KMeans pseudo-labeling
 KMEANS_ALT_ENABLE: bool = False
 KMEANS_ALT_PERIOD: int = 5  # recompute cluster pseudo labels every N epochs
+
+# Frequency optimization defaults
+DEFAULT_FREQ_OPT_METHOD: str = "bayes"  # options: "bayes", "grid"
+DEFAULT_BO_SURROGATE: str = "gp_rbf"  # options: "gp_rbf"
+DEFAULT_BO_ACQUISITION: str = "ei"  # options: "ei", "ucb"
+
+FREQ_OPT_LEVEL_BINS: int = 8
+FREQ_OPT_MAX_EVALS: int = 40
+FREQ_OPT_INIT_POINTS: int = 10
+
+FREQ_OPT_FPS_MARGIN: float = 0.0
+FREQ_OPT_PENALTY_LAMBDA: float = 400.0
+
+BO_EI_XI: float = 0.01
+BO_UCB_KAPPA: float = 2.0
