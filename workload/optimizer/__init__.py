@@ -17,4 +17,4 @@ from workload.optimizer.search_space import (  # noqa: F401
     build_candidate_grid,
     build_frequency_levels,
 )
-
+from workload.optimizer.service import online_optimization  # noqa: F401
