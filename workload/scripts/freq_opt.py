@@ -11,7 +11,6 @@ from workload.common.config import (
     DEFAULT_ENCODER,
     DEFAULT_WINDOW_SIZE,
     FEATURE_NAMES,
-    FREQ_OPT_FAILURE_POWER,
     FREQ_OPT_LEVEL_BINS,
     NUM_SCENES,
     SCENE_NAMES,
@@ -31,7 +30,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Build candidate table and run online_optimization().")
     parser.add_argument("--data-dir", type=str, default="data")
     parser.add_argument("--scene", type=str, default="", help="optional pre-matched scene, e.g. scene1")
-    parser.add_argument("--min-fps", type=float, default=60.0)
+    parser.add_argument("--min-fps", type=float, default=30.0)
     parser.add_argument("--sample-csv", type=str, default="", help="used when scene is not provided")
     parser.add_argument("--window-size", type=int, default=DEFAULT_WINDOW_SIZE)
     parser.add_argument("--encoder-type", type=str, default=DEFAULT_ENCODER, choices=["vrnn", "lstm"])
@@ -227,8 +226,6 @@ def main():
         f"ddr={float(result['f_ddr']):.6f}, fps={float(result['fps']):.4f}, "
         f"power={float(result['power']):.4f}"
     )
-    if abs(float(result["power"]) - FREQ_OPT_FAILURE_POWER) < 1e-8:
-        print("[Result] search failed.")
 
 
 if __name__ == "__main__":

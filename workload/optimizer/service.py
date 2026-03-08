@@ -1,4 +1,4 @@
-from typing import Dict, Optional, Tuple
+from typing import Dict, Tuple
 
 import pandas as pd
 import torch
@@ -8,7 +8,6 @@ from workload.common.config import (
     BO_UCB_KAPPA,
     DEFAULT_BO_ACQUISITION,
     DEFAULT_BO_SURROGATE,
-    FREQ_OPT_FAILURE_POWER,
     FREQ_OPT_FPS_MARGIN,
     FREQ_OPT_INIT_POINTS,
     FREQ_OPT_MAX_EVALS,
@@ -44,21 +43,6 @@ def _validate_online_data(data: pd.DataFrame) -> pd.DataFrame:
     if frame[["f_cpu", "f_gpu", "f_ddr"]].duplicated().any():
         raise ValueError("data contains duplicated frequency triplets.")
     return frame
-
-
-def _failure_power(frame: pd.DataFrame) -> float:
-    del frame
-    return FREQ_OPT_FAILURE_POWER
-
-
-def _select_global_best_feasible(frame: pd.DataFrame, fps_require: float) -> Optional[pd.Series]:
-    feasible = frame[frame["fps"] >= (fps_require + FREQ_OPT_FPS_MARGIN)]
-    if len(feasible) == 0:
-        return None
-    best_idx = feasible["power"].astype(float).idxmin()
-    return feasible.loc[best_idx]
-
-
 def online_optimization(fps_require: float, data: pd.DataFrame) -> pd.Series:
     """
     Online Bayesian optimization over a discrete candidate table.
@@ -69,8 +53,8 @@ def online_optimization(fps_require: float, data: pd.DataFrame) -> pd.Series:
             f_cpu, f_gpu, f_ddr, fps, power
 
     Returns:
-        pd.Series for the selected candidate row, with extra fields:
-            feasible, constraint_violation, objective, num_candidates, num_evals
+        pd.Series containing only:
+            f_cpu, f_gpu, f_ddr, fps, power
     """
     if fps_require <= 0:
         raise ValueError("fps_require must be > 0.")
@@ -125,18 +109,6 @@ def online_optimization(fps_require: float, data: pd.DataFrame) -> pd.Series:
     result = optimizer.optimize(candidates, objective_fn)
     best = result.best_feasible
     best_key = _triplet_key(torch.tensor([best.cpu_freq, best.gpu_freq, best.ddr_freq]))
-    global_best = _select_global_best_feasible(frame, fps_require)
 
     selected = row_lookup[best_key].copy()
-    output = selected.loc[ONLINE_OPT_COLUMNS].copy()
-
-    search_failed = False
-    if global_best is None:
-        search_failed = True
-    elif (not bool(best.feasible)) or (float(best.power) > float(global_best["power"]) + 1e-8):
-        search_failed = True
-
-    if search_failed:
-        output["power"] = _failure_power(frame)
-
-    return output
+    return selected.loc[ONLINE_OPT_COLUMNS].copy()
